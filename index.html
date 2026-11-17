@@ -333,7 +333,7 @@ function render() {
   $("dl").hidden = isIOS && share;            // op iPhone volstaan ‘Zet in Agenda’ en ‘Deel’
   $("hint").innerHTML = isIOS
     ? (isIOSSafari
-        ? "Tik op <b>Zet in Agenda</b> en kies daarna <b>Voeg alles toe</b>. Gebeurt er niets? Gebruik dan <b>Deel .ics</b> en bewaar het bestand in Bestanden; tik het daar aan om het te importeren."
+        ? "Tik op <b>Zet in Agenda</b> en kies daarna <b>Voeg alles toe</b>. Vraagt Safari eerst of je het bestand wilt downloaden, kies dan <b>Download</b> en tik het bestand aan via het download-pijltje in de adresbalk. Lukt het niet? Gebruik dan <b>Deel .ics</b> en bewaar het bestand in Bestanden; tik het daar aan om het te importeren."
         : "Open deze pagina in <b>Safari</b>: alleen daar opent ‘Zet in Agenda’ direct de Agenda-app. In deze browser kun je <b>Deel .ics</b> gebruiken.")
     : "Open het gedownloade .ics-bestand om de diensten in je agenda te zetten, of stuur het naar je telefoon.";
   $("result").hidden = false;
@@ -361,11 +361,19 @@ $("cutoff").addEventListener("input", () => { store("cutoff", $("cutoff").value)
 $("alarm").addEventListener("change", () => store("alarm", $("alarm").checked ? "1" : "0"));
 $("alarmMin").addEventListener("input", () => store("alarmMin", $("alarmMin").value));
 
-/* iPhone/iPad: de Agenda-app direct openen met alle diensten */
+/* iPhone/iPad: het agendabestand aan Safari geven, dat het doorzet naar de Agenda-app.
+   Safari weigert een gewone link naar een data:-adres; mét download-kenmerk behandelt het
+   de link als bestand en herkent het als agenda (text/calendar). */
 $("add").addEventListener("click", () => {
   const a = document.createElement("a");
+  a.rel = "noopener";
+  a.target = "_self";
   a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(currentICS());
-  document.body.appendChild(a); a.click(); a.remove();
+  a.download = fileName();
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.dispatchEvent(new MouseEvent("click", { view: window, button: 0, bubbles: true, cancelable: false }));
+  setTimeout(() => a.remove(), 1000);
 });
 /* Deelmenu: AirDrop, Mail, Bewaar in Bestanden */
 $("share").addEventListener("click", async () => {
