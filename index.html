@@ -59,6 +59,10 @@ li:first-child { border-top: 0; }
 .pill.vroeg { color: var(--early); background: var(--early-bg); }
 .pill.laat { color: var(--late); background: var(--late-bg); }
 .pill.consig { color: var(--consig); background: var(--consig-bg); }
+.pill.gone { color: var(--err); background: transparent; border: 1px solid currentColor; }
+li.gone .t { text-decoration: line-through; color: var(--muted); }
+.linkbtn { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 4px 0; min-height: 0; flex: none; text-align: left; cursor: pointer; text-decoration: underline; }
+.opts .sub { font-size: 13px; color: var(--muted); margin: -6px 0 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 button { font: 600 17px var(--f); min-height: 50px; border-radius: 12px; padding: 12px 18px; cursor: pointer;
   border: 1px solid var(--line); background: var(--surface); color: var(--accent); flex: 1 1 180px; -webkit-tap-highlight-color: transparent; }
@@ -104,10 +108,13 @@ button:focus-visible, #drop:focus-within, summary:focus-visible { outline: 3px s
     <div class="opts">
       <label for="cutoff">Dienst is ‘vroeg’ als die begint vóór <input type="number" id="cutoff" inputmode="numeric" min="0" max="23" value="12"> uur</label>
       <label for="alarm"><input type="checkbox" id="alarm"> Herinnering, <input type="number" id="alarmMin" inputmode="numeric" min="0" value="60" aria-label="Minuten vooraf"> minuten vooraf</label>
+      <label for="prevFile" class="linkbtn">Vorige versie van het rooster kiezen (PDF)<input class="sr" type="file" id="prevFile" accept="application/pdf,.pdf"></label>
+      <p class="sub" id="memInfo"></p>
+      <button type="button" class="linkbtn" id="forget">Onthouden diensten wissen</button>
     </div>
   </details>
 
-  <p class="help">Elke dienst krijgt een vaste ID. Importeer je later een nieuwere versie van hetzelfde rooster, dan worden bestaande items bijgewerkt in plaats van dubbel gezet. Een dienst die uit het rooster is verdwenen, verwijder je zelf uit je agenda.</p>
+  <p class="help">Elke dienst krijgt een vaste ID. Importeer je later een nieuwere versie van hetzelfde rooster, dan worden bestaande items bijgewerkt in plaats van dubbel gezet. Diensten die je eerder met deze tool in je agenda hebt gezet en die in een nieuwere versie zijn vervallen, worden als ‘Vervallen’ meegestuurd en geannuleerd. Dat onthoudt de tool op dit toestel; gebruik je een ander toestel, kies dan onder Instellingen de vorige versie van het rooster.</p>
 </main>
 
 <script type="text/plain" id="src-pdfjs">/**
@@ -212,13 +219,13 @@ async function pdfLines(pdfjsLib, buf) {
 /* Regels -> diensten */
 const pad = t => t.padStart(5, "0");
 function parseRoster(lines, cutoffHour) {
-  const out = [];
+  const out = [], dates = new Set();
   let date = null, cur = null;
   for (const raw of lines) {
     let line = raw.trim();
     if (!line) continue;
     const dm = line.match(DAYS);
-    if (dm) { date = `${dm[4]}-${dm[3]}-${dm[2]}`; cur = null; line = line.slice(dm[0].length).trim(); }
+    if (dm) { date = `${dm[4]}-${dm[3]}-${dm[2]}`; dates.add(date); cur = null; line = line.slice(dm[0].length).trim(); }
     if (!date || !line) continue;
     const memo = line.match(/^Memo:\s*(?:Activiteit:\s*)?(.*)$/i);
     if (memo) { if (cur && memo[1] && !cur.memos.includes(memo[1].trim())) cur.memos.push(memo[1].trim()); continue; }
@@ -244,6 +251,7 @@ function parseRoster(lines, cutoffHour) {
     seen[key] = (seen[key] || 0) + 1;
     e.uid = "rooster-" + key + (seen[key] > 1 ? "-" + seen[key] : "") + "@rooster-naar-agenda";
   }
+  out.dates = [...dates].sort();
   return out;
 }
 
@@ -256,7 +264,9 @@ function dt(d, t) {
 }
 function esc(s) { return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
 function fold(l) { const o = []; while (l.length > 70) { o.push(l.slice(0, 70)); l = " " + l.slice(70); } o.push(l); return o.join("\r\n"); }
-function buildICS(evts, alarmMin) {
+function buildICS(evts, alarmMin, gone) {
+  gone = gone || [];
+  const seq = Math.max(1, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000)); // stijgt elke minuut, zodat een nieuwere import wint
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rooster naar Agenda//NL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "X-WR-CALNAME:Rooster", "X-WR-TIMEZONE:Europe/Amsterdam",
@@ -270,6 +280,8 @@ function buildICS(evts, alarmMin) {
     L.push("BEGIN:VEVENT",
       "UID:" + e.uid,
       "DTSTAMP:" + stamp,
+      "SEQUENCE:" + seq,
+      "STATUS:CONFIRMED",
       "DTSTART;TZID=Europe/Amsterdam:" + dt(e.date, e.start),
       "DTEND;TZID=Europe/Amsterdam:" + dt(endDay, e.end),
       "SUMMARY:" + esc(e.title),
@@ -278,6 +290,21 @@ function buildICS(evts, alarmMin) {
       "TRANSP:OPAQUE");
     if (alarmMin != null) L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(e.title), `TRIGGER:-PT${alarmMin}M`, "END:VALARM");
     L.push("END:VEVENT");
+  }
+  /* Diensten die eerder in de agenda zijn gezet maar niet meer in het rooster staan: annuleren */
+  for (const g of gone) {
+    const endDay = g.end <= g.start && g.end !== "24:00" ? addDays(g.date, 1) : g.date;
+    L.push("BEGIN:VEVENT",
+      "UID:" + g.uid,
+      "DTSTAMP:" + stamp,
+      "SEQUENCE:" + seq,
+      "STATUS:CANCELLED",
+      "DTSTART;TZID=Europe/Amsterdam:" + dt(g.date, g.start),
+      "DTEND;TZID=Europe/Amsterdam:" + dt(endDay, g.end),
+      "SUMMARY:" + esc("Vervallen: " + g.title),
+      "DESCRIPTION:" + esc("Deze dienst staat niet meer in het rooster. Je kunt dit item verwijderen."),
+      "TRANSP:TRANSPARENT",
+      "END:VEVENT");
   }
   L.push("END:VCALENDAR");
   return L.map(fold).join("\r\n") + "\r\n";
@@ -299,8 +326,35 @@ function store(k, v) { try { if (v === undefined) return localStorage.getItem("r
   if (m) $("alarmMin").value = m;
 })();
 
+/* Geheugen: welke diensten zijn eerder vanaf dit toestel in de agenda gezet */
+function loadHist() { try { return JSON.parse(store("history") || "{}") || {}; } catch (e) { return {}; } }
+function saveHist(h) { store("history", JSON.stringify(h)); }
+let prevEvents = [];      // diensten uit een gekozen vorige PDF
+let gone = [];            // diensten die vervallen zijn
+function slim(e) { return { uid: e.uid, date: e.date, kind: e.kind, start: e.start, end: e.end, title: e.title }; }
+function computeGone() {
+  const first = events.dates[0], last = events.dates[events.dates.length - 1];
+  const now = new Set(events.map(e => e.uid)), out = {};
+  const cands = [...Object.values(loadHist()), ...prevEvents.map(slim)];
+  for (const g of cands) if (g.date >= first && g.date <= last && !now.has(g.uid)) out[g.uid] = g;
+  return Object.values(out).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+function remember() {
+  const h = loadHist();
+  for (const g of gone) delete h[g.uid];
+  for (const e of events) h[e.uid] = slim(e);
+  const cutoff = addDays(new Date().toISOString().slice(0, 10), -60);   // oude diensten opruimen
+  for (const k in h) if (h[k].date < cutoff) delete h[k];
+  saveHist(h); showMem();
+}
+function showMem() {
+  const n = Object.keys(loadHist()).length;
+  $("memInfo").textContent = n ? `${n} diensten onthouden om mee te vergelijken.` : "Nog geen diensten onthouden.";
+  if (prevEvents.length) $("memInfo").textContent += ` Vorige versie: ${prevEvents.length} diensten.`;
+}
+
 function setStatus(t, err) { $("status").textContent = t; $("status").className = err ? "err" : ""; }
-function currentICS() { return buildICS(events, $("alarm").checked ? Math.max(0, parseInt($("alarmMin").value, 10) || 0) : null); }
+function currentICS() { return buildICS(events, $("alarm").checked ? Math.max(0, parseInt($("alarmMin").value, 10) || 0) : null, gone); }
 function fileName() { return `rooster_${events[0].date}_${events[events.length - 1].date}.ics`; }
 function icsFile() { return new File([currentICS()], fileName(), { type: "text/calendar" }); }
 function canShareFiles() {
@@ -312,7 +366,8 @@ function render() {
   events = parseRoster(lastLines, parseInt($("cutoff").value, 10) || 12);
   if (!events.length) { setStatus("Geen DIENST- of CONSIG-regels gevonden in dit bestand.", true); $("result").hidden = true; return; }
   const v = events.filter(e => e.label === "vroeg").length, l = events.filter(e => e.label === "laat").length, c = events.length - v - l;
-  $("count").textContent = `${events.length} agenda-items`;
+  gone = computeGone();
+  $("count").textContent = `${events.length} agenda-items` + (gone.length ? ` · ${gone.length} vervallen` : "");
   setStatus(`${v} vroeg · ${l} laat · ${c} consignatie — uit ${lastName}`);
   $("list").textContent = "";
   for (const e of events) {
@@ -323,7 +378,19 @@ function render() {
     const sm = document.createElement("small"); sm.textContent = `${e.start} – ${e.end}`; tt.appendChild(sm);
     const pl = document.createElement("span"); pl.className = "pill " + e.label; pl.textContent = e.label === "consig" ? "Consig" : e.label === "vroeg" ? "Vroeg" : "Laat";
     li.append(dd, tt, pl);
+    li.dataset.key = e.date + e.start;
     $("list").appendChild(li);
+  }
+  for (const g of gone) {
+    const d = new Date(g.date + "T12:00:00");
+    const li = document.createElement("li"); li.className = "gone";
+    const dd = document.createElement("div"); dd.className = "d"; dd.textContent = `${WD[d.getDay()]} ${g.date.slice(8)}-${g.date.slice(5, 7)}`;
+    const tt = document.createElement("div"); tt.className = "t"; tt.textContent = g.title;
+    const sm = document.createElement("small"); sm.textContent = `${g.start} – ${g.end}`; tt.appendChild(sm);
+    const pl = document.createElement("span"); pl.className = "pill gone"; pl.textContent = "Vervalt";
+    li.append(dd, tt, pl);
+    const before = [...$("list").children].find(x => x.dataset.key > g.date + g.start);
+    $("list").insertBefore(li, before || null);
   }
   // Knoppen passend bij het apparaat
   const share = canShareFiles();
@@ -353,6 +420,18 @@ async function handle(file) {
   }
 }
 
+$("prevFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const lib = await loadPdfjs();
+    prevEvents = parseRoster(await pdfLines(lib, new Uint8Array(await f.arrayBuffer())), parseInt($("cutoff").value, 10) || 12);
+    showMem(); render();
+    if (!lastLines) setStatus(`Vorige versie geladen (${prevEvents.length} diensten). Kies nu het nieuwe rooster.`);
+  } catch (err) { setStatus("Kon de vorige versie niet lezen: " + err.message, true); }
+});
+$("forget").addEventListener("click", () => { saveHist({}); prevEvents = []; showMem(); render(); });
+showMem();
 $("file").addEventListener("change", e => { handle(e.target.files[0]); e.target.value = ""; });
 ["dragover", "dragenter"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
@@ -365,6 +444,7 @@ $("alarmMin").addEventListener("input", () => store("alarmMin", $("alarmMin").va
    Safari weigert een gewone link naar een data:-adres; mét download-kenmerk behandelt het
    de link als bestand en herkent het als agenda (text/calendar). */
 $("add").addEventListener("click", () => {
+  remember();
   const a = document.createElement("a");
   a.rel = "noopener";
   a.target = "_self";
@@ -377,11 +457,12 @@ $("add").addEventListener("click", () => {
 });
 /* Deelmenu: AirDrop, Mail, Bewaar in Bestanden */
 $("share").addEventListener("click", async () => {
-  try { await navigator.share({ files: [icsFile()] }); }
+  try { const f = icsFile(); await navigator.share({ files: [f] }); remember(); }
   catch (e) { if (e && e.name !== "AbortError") setStatus("Delen lukte niet: " + e.message, true); }
 });
 /* Gewoon downloaden (computer, Android) */
 $("dl").addEventListener("click", () => {
+  remember();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([currentICS()], { type: "text/calendar;charset=utf-8" }));
   a.download = fileName();
