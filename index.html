@@ -260,32 +260,46 @@ async function pdfLines(pdfjsLib, buf) {
 const pad = t => t.padStart(5, "0");
 function parseRoster(lines, cutoffHour) {
   const out = [], dates = new Set();
-  let date = null, cur = null;
+  let date = null, cur = null, inMemo = false;
+  /* Memo-regel: ‘Dienst: …’, ‘Activiteit: …’ of losse toelichting */
+  const addMemo = (e, text) => {
+    text = text.trim(); if (!e || !text) return;
+    let m;
+    if ((m = text.match(/^Dienst:\s*(.+)$/i))) { const full = m[1].trim(); if (!e.dienst) { e.dienst = full.replace(/\s*\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2}\s*$/, "").trim() || full; e.dienstFull = full; } }
+    else if ((m = text.match(/^Activiteit:\s*(.+)$/i))) { const a = m[1].trim(); if (!e.memos.includes(a)) e.memos.push(a); }
+    else if (!e.extra.includes(text)) e.extra.push(text);
+  };
   for (const raw of lines) {
     let line = raw.trim();
     if (!line) continue;
     const dm = line.match(DAYS);
-    if (dm) { date = `${dm[4]}-${dm[3]}-${dm[2]}`; dates.add(date); cur = null; line = line.slice(dm[0].length).trim(); }
+    if (dm) { date = `${dm[4]}-${dm[3]}-${dm[2]}`; dates.add(date); cur = null; inMemo = false; line = line.slice(dm[0].length).trim(); }
     if (!date || !line) continue;
-    const memo = line.match(/^Memo:\s*(?:Activiteit:\s*)?(.*)$/i);
-    if (memo) { if (cur && memo[1] && !cur.memos.includes(memo[1].trim())) cur.memos.push(memo[1].trim()); continue; }
+    const memo = line.match(/^Memo:\s*(.*)$/i);
+    if (memo) { addMemo(cur, memo[1]); inMemo = !!cur; continue; }
     const sm = line.match(SHIFT);
     if (sm) {
       const [, kind, start, end] = sm;
-      cur = { date, kind, start: pad(start), end: pad(end), segs: [], memos: [] };
-      out.push(cur);
+      // Een dienst die over een paginagrens loopt, staat bovenaan de volgende pagina nog eens: niet dubbel tellen
+      const same = out.find(e => e.date === date && e.kind === kind && e.start === pad(start) && e.end === pad(end));
+      if (same) cur = same;
+      else { cur = { date, kind, start: pad(start), end: pad(end), segs: [], memos: [], extra: [] }; out.push(cur); }
+      inMemo = false;
       line = line.slice(sm.index + sm[0].length).trim();
       if (!line) continue;
-    } else if (OTHER_TYPE.test(line)) { cur = null; continue; }
+    } else if (OTHER_TYPE.test(line)) { cur = null; inMemo = false; continue; }
     const seg = line.match(SEG);
-    if (seg && cur) cur.segs.push({ from: pad(seg[1]), to: pad(seg[2]), what: seg[3].trim() });
+    if (seg) { inMemo = false; if (cur) cur.segs.push({ from: pad(seg[1]), to: pad(seg[2]), what: seg[3].trim() }); continue; }
+    // Vervolgregel van een memo (geen kop- of voetregel van de pagina)
+    if (inMemo && cur && !/\d{2}\/\d{2}\/\d{4}|Start-Eind|snelcode/i.test(line)) addMemo(cur, line);
+    else inMemo = false;
   }
   const seen = {};
   for (const e of out) {
     const h = parseInt(e.start, 10);
     e.label = e.kind === "CONSIG" ? "consig" : (h < cutoffHour ? "vroeg" : "laat");
     const work = e.segs.filter(s => !/^pauze/i.test(s.what)).map(s => s.what);
-    e.activity = e.memos[0] || work[0] || "";
+    e.activity = e.dienst || e.memos[0] || work[0] || "";
     e.title = (e.kind === "CONSIG" ? "Consignatie" : (e.label === "vroeg" ? "Vroege dienst" : "Late dienst")) + (e.activity ? " – " + e.activity : "");
     const key = e.date + "-" + e.kind.toLowerCase();
     seen[key] = (seen[key] || 0) + 1;
@@ -293,6 +307,14 @@ function parseRoster(lines, cutoffHour) {
   }
   out.dates = [...dates].sort();
   return out;
+}
+
+function noteText(e) {
+  return [e.kind + " " + e.start + "-" + e.end,
+    ...(e.dienstFull ? ["Dienst: " + e.dienstFull] : []),
+    ...(e.extra || []),
+    ...e.segs.map(s => s.from + "-" + s.to + " " + s.what),
+    ...e.memos.map(m => "Activiteit: " + m)].join("\n");
 }
 
 /* Diensten -> gegevens voor de Opdracht ‘Rooster bijwerken’ */
@@ -308,7 +330,7 @@ function shortcutPayload(evts) {
         titel: e.title,
         start: hm(e.date, e.start),
         eind: hm(endDay, e.end),
-        notitie: [e.kind + " " + e.start + "-" + e.end, ...e.segs.map(s => s.from + "-" + s.to + " " + s.what), ...e.memos.map(m => "Activiteit: " + m)].join("\n")
+        notitie: noteText(e)
       };
     })
   };
@@ -333,7 +355,7 @@ function buildICS(evts, alarmMin) {
     "END:VTIMEZONE"];
   for (const e of evts) {
     const endDay = e.end <= e.start && e.end !== "24:00" ? addDays(e.date, 1) : e.date;
-    const desc = [e.kind + " " + e.start + "-" + e.end, ...e.segs.map(s => s.from + "-" + s.to + " " + s.what), ...e.memos.map(m => "Activiteit: " + m)].join("\n");
+    const desc = noteText(e);
     L.push("BEGIN:VEVENT",
       "UID:" + e.uid,
       "DTSTAMP:" + stamp,
