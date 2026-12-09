@@ -59,10 +59,16 @@ li:first-child { border-top: 0; }
 .pill.vroeg { color: var(--early); background: var(--early-bg); }
 .pill.laat { color: var(--late); background: var(--late-bg); }
 .pill.consig { color: var(--consig); background: var(--consig-bg); }
-.pill.gone { color: var(--err); background: transparent; border: 1px solid currentColor; }
-li.gone .t { text-decoration: line-through; color: var(--muted); }
-.linkbtn { font: inherit; font-size: 15px; color: var(--accent); background: none; border: 0; padding: 4px 0; min-height: 0; flex: none; text-align: left; cursor: pointer; text-decoration: underline; }
-.opts .sub { font-size: 13px; color: var(--muted); margin: -6px 0 0; }
+.guide { font-size: 15px; }
+.guide ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 10px; }
+.guide ol ol { margin-top: 6px; gap: 6px; list-style: lower-alpha; }
+.guide li { display: list-item; border: 0; padding: 0; }
+.guide p { margin: 0 0 10px; }
+.en { color: var(--muted); font-size: 13px; }
+.guide code { font: 600 14px ui-monospace, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
+.copy { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.copy button { font-size: 13px; min-height: 0; padding: 4px 10px; flex: none; border-radius: 8px; }
+.guide .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; }
 button { font: 600 17px var(--f); min-height: 50px; border-radius: 12px; padding: 12px 18px; cursor: pointer;
   border: 1px solid var(--line); background: var(--surface); color: var(--accent); flex: 1 1 180px; -webkit-tap-highlight-color: transparent; }
@@ -103,18 +109,52 @@ button:focus-visible, #drop:focus-within, summary:focus-visible { outline: 3px s
     <p class="help" id="hint"></p>
   </section>
 
+  <details id="setup">
+    <summary>Eenmalig instellen op je iPhone</summary>
+    <div class="guide">
+      <p>‘Zet in Agenda’ geeft de diensten door aan een Opdracht in de Opdrachten-app. Die vervangt in je gedeelde agenda alleen de rooster-afspraken binnen de periode van de PDF. Andere afspraken en eerdere periodes blijven staan. Bouw de Opdracht één keer zo na:</p>
+      <ol>
+        <li>Open de app <b>Opdrachten</b>, tik op <b>+</b> en geef de opdracht precies deze naam:
+          <span class="copy"><code>Rooster bijwerken</code><button type="button" data-copy="Rooster bijwerken">Kopieer</button></span></li>
+        <li>Voeg <b>Haal woordenboek op uit invoer</b> toe <span class="en">(Get Dictionary from Input)</span>. Als invoer staat er <b>Opdrachtinvoer</b>.</li>
+        <li>Periode ophalen:
+          <ol>
+            <li><b>Haal woordenboekwaarde op</b> <span class="en">(Get Dictionary Value)</span>: waarde voor sleutel <code>van</code> in <b>Woordenboek</b>.</li>
+            <li><b>Haal datums op uit invoer</b> <span class="en">(Get Dates from Input)</span>.</li>
+            <li><b>Stel variabele in</b> <span class="en">(Set Variable)</span>: naam <code>Van</code>.</li>
+            <li>Herhaal a t/m c met sleutel <code>tot</code> en variabele <code>Tot</code>. Kies bij a weer <b>Woordenboek</b> uit stap 2 als bron.</li>
+          </ol></li>
+        <li>Voeg <b>Zoek agenda-activiteiten</b> toe <span class="en">(Find Calendar Events)</span> met drie filters: <b>Agenda</b> is jullie gedeelde agenda, <b>Begindatum</b> is na <b>Van</b>, <b>Begindatum</b> is vóór <b>Tot</b>. Zet ‘Beperk’ uit.</li>
+        <li>Voeg <b>Herhaal met elk</b> toe <span class="en">(Repeat with Each)</span> voor die agenda-activiteiten. Daarbinnen:
+          <ol>
+            <li><b>Zoek overeenkomsten in tekst</b> <span class="en">(Match Text)</span> met dit patroon:
+              <span class="copy"><code>^(Vroege dienst|Late dienst|Consignatie|Vervallen)</code><button type="button" data-copy="^(Vroege dienst|Late dienst|Consignatie|Vervallen)">Kopieer</button></span>
+              Tik bij ‘in’ op <b>Herhaalonderdeel</b> en kies <b>Titel</b>.</li>
+            <li><b>Als</b> <span class="en">(If)</span>: <b>Overeenkomsten</b> heeft een waarde.</li>
+            <li>Binnen ‘Als’: <b>Voeg toe aan variabele</b> <span class="en">(Add to Variable)</span>: <b>Herhaalonderdeel</b> toevoegen aan <code>Weg</code>.</li>
+          </ol></li>
+        <li>Na ‘Einde herhaling’: <b>Als</b> <code>Weg</code> heeft een waarde, dan <b>Verwijder activiteiten</b> <span class="en">(Remove Events)</span> met <code>Weg</code>.</li>
+        <li>Na ‘Einde als’: <b>Haal woordenboekwaarde op</b> voor sleutel <code>diensten</code> in <b>Woordenboek</b> uit stap 2.</li>
+        <li>Voeg <b>Herhaal met elk</b> toe voor die waarde. Daarbinnen:
+          <ol>
+            <li>Vier keer <b>Haal woordenboekwaarde op</b> uit <b>Herhaalonderdeel</b>, voor de sleutels <code>titel</code>, <code>start</code>, <code>eind</code> en <code>notitie</code>.</li>
+            <li><b>Voeg nieuwe activiteit toe</b> <span class="en">(Add New Event)</span>: titel, begin, einde en (onder ‘Meer’) notities uit a; agenda is jullie gedeelde agenda.</li>
+          </ol></li>
+        <li>Voeg als laatste <b>Toon melding</b> toe <span class="en">(Show Notification)</span>, bijvoorbeeld ‘Rooster bijgewerkt’.</li>
+      </ol>
+      <p class="note">De Opdracht verwijdert alleen afspraken waarvan de titel begint met Vroege dienst, Late dienst, Consignatie of Vervallen, en alleen binnen de periode van de PDF. Bij het verwijderen vraagt Opdrachten om bevestiging. De eerste keer ruimt hij ook de dubbele afspraken van eerder op.</p>
+    </div>
+  </details>
+
   <details>
     <summary>Instellingen</summary>
     <div class="opts">
       <label for="cutoff">Dienst is ‘vroeg’ als die begint vóór <input type="number" id="cutoff" inputmode="numeric" min="0" max="23" value="12"> uur</label>
-      <label for="alarm"><input type="checkbox" id="alarm"> Herinnering, <input type="number" id="alarmMin" inputmode="numeric" min="0" value="60" aria-label="Minuten vooraf"> minuten vooraf</label>
-      <label for="prevFile" class="linkbtn">Vorige versie van het rooster kiezen (PDF)<input class="sr" type="file" id="prevFile" accept="application/pdf,.pdf"></label>
-      <p class="sub" id="memInfo"></p>
-      <button type="button" class="linkbtn" id="forget">Onthouden diensten wissen</button>
+      <label for="alarm"><input type="checkbox" id="alarm"> Herinnering, <input type="number" id="alarmMin" inputmode="numeric" min="0" value="60" aria-label="Minuten vooraf"> minuten vooraf <span class="en">(alleen in het .ics-bestand)</span></label>
     </div>
   </details>
 
-  <p class="help">Elke dienst krijgt een vaste ID. Importeer je later een nieuwere versie van hetzelfde rooster, dan worden bestaande items bijgewerkt in plaats van dubbel gezet. Diensten die je eerder met deze tool in je agenda hebt gezet en die in een nieuwere versie zijn vervallen, worden als ‘Vervallen’ meegestuurd en geannuleerd. Dat onthoudt de tool op dit toestel; gebruik je een ander toestel, kies dan onder Instellingen de vorige versie van het rooster.</p>
+  <p class="help">Elke dienst krijgt een vaste ID. Importeer je later een nieuwere versie van hetzelfde rooster, dan worden bestaande items bijgewerkt in plaats van dubbel gezet. Op de iPhone werkt ‘Zet in Agenda’ via de Opdracht hierboven. Op een computer download je een .ics-bestand.</p>
 </main>
 
 <script type="text/plain" id="src-pdfjs">/**
@@ -255,6 +295,25 @@ function parseRoster(lines, cutoffHour) {
   return out;
 }
 
+/* Diensten -> gegevens voor de Opdracht ‘Rooster bijwerken’ */
+function shortcutPayload(evts) {
+  const first = evts.dates[0] || evts[0].date, last = evts.dates[evts.dates.length - 1] || evts[evts.length - 1].date;
+  const hm = (d, t) => { let [h, m] = t.split(":").map(Number); if (h >= 24) { d = addDays(d, 1); h -= 24; } return d + " " + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"); };
+  return {
+    van: addDays(first, -1) + " 23:59",
+    tot: addDays(last, 1) + " 00:00",
+    diensten: evts.map(e => {
+      const endDay = e.end <= e.start && e.end !== "24:00" ? addDays(e.date, 1) : e.date;
+      return {
+        titel: e.title,
+        start: hm(e.date, e.start),
+        eind: hm(endDay, e.end),
+        notitie: [e.kind + " " + e.start + "-" + e.end, ...e.segs.map(s => s.from + "-" + s.to + " " + s.what), ...e.memos.map(m => "Activiteit: " + m)].join("\n")
+      };
+    })
+  };
+}
+
 /* Diensten -> iCalendar */
 function addDays(d, n) { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
 function dt(d, t) {
@@ -264,9 +323,7 @@ function dt(d, t) {
 }
 function esc(s) { return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n"); }
 function fold(l) { const o = []; while (l.length > 70) { o.push(l.slice(0, 70)); l = " " + l.slice(70); } o.push(l); return o.join("\r\n"); }
-function buildICS(evts, alarmMin, gone) {
-  gone = gone || [];
-  const seq = Math.max(1, Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 60000)); // stijgt elke minuut, zodat een nieuwere import wint
+function buildICS(evts, alarmMin) {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rooster naar Agenda//NL", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     "X-WR-CALNAME:Rooster", "X-WR-TIMEZONE:Europe/Amsterdam",
@@ -280,8 +337,6 @@ function buildICS(evts, alarmMin, gone) {
     L.push("BEGIN:VEVENT",
       "UID:" + e.uid,
       "DTSTAMP:" + stamp,
-      "SEQUENCE:" + seq,
-      "STATUS:CONFIRMED",
       "DTSTART;TZID=Europe/Amsterdam:" + dt(e.date, e.start),
       "DTEND;TZID=Europe/Amsterdam:" + dt(endDay, e.end),
       "SUMMARY:" + esc(e.title),
@@ -290,21 +345,6 @@ function buildICS(evts, alarmMin, gone) {
       "TRANSP:OPAQUE");
     if (alarmMin != null) L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + esc(e.title), `TRIGGER:-PT${alarmMin}M`, "END:VALARM");
     L.push("END:VEVENT");
-  }
-  /* Diensten die eerder in de agenda zijn gezet maar niet meer in het rooster staan: annuleren */
-  for (const g of gone) {
-    const endDay = g.end <= g.start && g.end !== "24:00" ? addDays(g.date, 1) : g.date;
-    L.push("BEGIN:VEVENT",
-      "UID:" + g.uid,
-      "DTSTAMP:" + stamp,
-      "SEQUENCE:" + seq,
-      "STATUS:CANCELLED",
-      "DTSTART;TZID=Europe/Amsterdam:" + dt(g.date, g.start),
-      "DTEND;TZID=Europe/Amsterdam:" + dt(endDay, g.end),
-      "SUMMARY:" + esc("Vervallen: " + g.title),
-      "DESCRIPTION:" + esc("Deze dienst staat niet meer in het rooster. Je kunt dit item verwijderen."),
-      "TRANSP:TRANSPARENT",
-      "END:VEVENT");
   }
   L.push("END:VCALENDAR");
   return L.map(fold).join("\r\n") + "\r\n";
@@ -326,35 +366,8 @@ function store(k, v) { try { if (v === undefined) return localStorage.getItem("r
   if (m) $("alarmMin").value = m;
 })();
 
-/* Geheugen: welke diensten zijn eerder vanaf dit toestel in de agenda gezet */
-function loadHist() { try { return JSON.parse(store("history") || "{}") || {}; } catch (e) { return {}; } }
-function saveHist(h) { store("history", JSON.stringify(h)); }
-let prevEvents = [];      // diensten uit een gekozen vorige PDF
-let gone = [];            // diensten die vervallen zijn
-function slim(e) { return { uid: e.uid, date: e.date, kind: e.kind, start: e.start, end: e.end, title: e.title }; }
-function computeGone() {
-  const first = events.dates[0], last = events.dates[events.dates.length - 1];
-  const now = new Set(events.map(e => e.uid)), out = {};
-  const cands = [...Object.values(loadHist()), ...prevEvents.map(slim)];
-  for (const g of cands) if (g.date >= first && g.date <= last && !now.has(g.uid)) out[g.uid] = g;
-  return Object.values(out).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-}
-function remember() {
-  const h = loadHist();
-  for (const g of gone) delete h[g.uid];
-  for (const e of events) h[e.uid] = slim(e);
-  const cutoff = addDays(new Date().toISOString().slice(0, 10), -60);   // oude diensten opruimen
-  for (const k in h) if (h[k].date < cutoff) delete h[k];
-  saveHist(h); showMem();
-}
-function showMem() {
-  const n = Object.keys(loadHist()).length;
-  $("memInfo").textContent = n ? `${n} diensten onthouden om mee te vergelijken.` : "Nog geen diensten onthouden.";
-  if (prevEvents.length) $("memInfo").textContent += ` Vorige versie: ${prevEvents.length} diensten.`;
-}
-
 function setStatus(t, err) { $("status").textContent = t; $("status").className = err ? "err" : ""; }
-function currentICS() { return buildICS(events, $("alarm").checked ? Math.max(0, parseInt($("alarmMin").value, 10) || 0) : null, gone); }
+function currentICS() { return buildICS(events, $("alarm").checked ? Math.max(0, parseInt($("alarmMin").value, 10) || 0) : null); }
 function fileName() { return `rooster_${events[0].date}_${events[events.length - 1].date}.ics`; }
 function icsFile() { return new File([currentICS()], fileName(), { type: "text/calendar" }); }
 function canShareFiles() {
@@ -366,8 +379,7 @@ function render() {
   events = parseRoster(lastLines, parseInt($("cutoff").value, 10) || 12);
   if (!events.length) { setStatus("Geen DIENST- of CONSIG-regels gevonden in dit bestand.", true); $("result").hidden = true; return; }
   const v = events.filter(e => e.label === "vroeg").length, l = events.filter(e => e.label === "laat").length, c = events.length - v - l;
-  gone = computeGone();
-  $("count").textContent = `${events.length} agenda-items` + (gone.length ? ` · ${gone.length} vervallen` : "");
+  $("count").textContent = `${events.length} agenda-items`;
   setStatus(`${v} vroeg · ${l} laat · ${c} consignatie — uit ${lastName}`);
   $("list").textContent = "";
   for (const e of events) {
@@ -378,30 +390,16 @@ function render() {
     const sm = document.createElement("small"); sm.textContent = `${e.start} – ${e.end}`; tt.appendChild(sm);
     const pl = document.createElement("span"); pl.className = "pill " + e.label; pl.textContent = e.label === "consig" ? "Consig" : e.label === "vroeg" ? "Vroeg" : "Laat";
     li.append(dd, tt, pl);
-    li.dataset.key = e.date + e.start;
     $("list").appendChild(li);
-  }
-  for (const g of gone) {
-    const d = new Date(g.date + "T12:00:00");
-    const li = document.createElement("li"); li.className = "gone";
-    const dd = document.createElement("div"); dd.className = "d"; dd.textContent = `${WD[d.getDay()]} ${g.date.slice(8)}-${g.date.slice(5, 7)}`;
-    const tt = document.createElement("div"); tt.className = "t"; tt.textContent = g.title;
-    const sm = document.createElement("small"); sm.textContent = `${g.start} – ${g.end}`; tt.appendChild(sm);
-    const pl = document.createElement("span"); pl.className = "pill gone"; pl.textContent = "Vervalt";
-    li.append(dd, tt, pl);
-    const before = [...$("list").children].find(x => x.dataset.key > g.date + g.start);
-    $("list").insertBefore(li, before || null);
   }
   // Knoppen passend bij het apparaat
   const share = canShareFiles();
   $("add").hidden = !isIOS;
-  $("share").hidden = !share;
+  $("share").hidden = isIOS || !share;     // op iPhone gaat het via de Opdracht
   $("dl").classList.toggle("primary", !isIOS);
-  $("dl").hidden = isIOS && share;            // op iPhone volstaan ‘Zet in Agenda’ en ‘Deel’
+  $("dl").hidden = isIOS;
   $("hint").innerHTML = isIOS
-    ? (isIOSSafari
-        ? "Tik op <b>Zet in Agenda</b> en kies daarna <b>Voeg alles toe</b>. Vraagt Safari eerst of je het bestand wilt downloaden, kies dan <b>Download</b> en tik het bestand aan via het download-pijltje in de adresbalk. Lukt het niet? Gebruik dan <b>Deel .ics</b> en bewaar het bestand in Bestanden; tik het daar aan om het te importeren."
-        : "Open deze pagina in <b>Safari</b>: alleen daar opent ‘Zet in Agenda’ direct de Agenda-app. In deze browser kun je <b>Deel .ics</b> gebruiken.")
+    ? "Tik op <b>Zet in Agenda</b>. De Opdracht <b>Rooster bijwerken</b> vervangt de rooster-afspraken van deze periode in je gedeelde agenda. Nog geen Opdracht? Zie <b>Eenmalig instellen</b> hieronder."
     : "Open het gedownloade .ics-bestand om de diensten in je agenda te zetten, of stuur het naar je telefoon.";
   $("result").hidden = false;
 }
@@ -420,18 +418,6 @@ async function handle(file) {
   }
 }
 
-$("prevFile").addEventListener("change", async e => {
-  const f = e.target.files[0]; e.target.value = "";
-  if (!f) return;
-  try {
-    const lib = await loadPdfjs();
-    prevEvents = parseRoster(await pdfLines(lib, new Uint8Array(await f.arrayBuffer())), parseInt($("cutoff").value, 10) || 12);
-    showMem(); render();
-    if (!lastLines) setStatus(`Vorige versie geladen (${prevEvents.length} diensten). Kies nu het nieuwe rooster.`);
-  } catch (err) { setStatus("Kon de vorige versie niet lezen: " + err.message, true); }
-});
-$("forget").addEventListener("click", () => { saveHist({}); prevEvents = []; showMem(); render(); });
-showMem();
 $("file").addEventListener("change", e => { handle(e.target.files[0]); e.target.value = ""; });
 ["dragover", "dragenter"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => $("drop").addEventListener(t, e => { e.preventDefault(); $("drop").classList.remove("over"); }));
@@ -440,29 +426,25 @@ $("cutoff").addEventListener("input", () => { store("cutoff", $("cutoff").value)
 $("alarm").addEventListener("change", () => store("alarm", $("alarm").checked ? "1" : "0"));
 $("alarmMin").addEventListener("input", () => store("alarmMin", $("alarmMin").value));
 
-/* iPhone/iPad: het agendabestand aan Safari geven, dat het doorzet naar de Agenda-app.
-   Safari weigert een gewone link naar een data:-adres; mét download-kenmerk behandelt het
-   de link als bestand en herkent het als agenda (text/calendar). */
+/* iPhone/iPad: de Opdracht ‘Rooster bijwerken’ starten met de diensten als invoer */
 $("add").addEventListener("click", () => {
-  remember();
-  const a = document.createElement("a");
-  a.rel = "noopener";
-  a.target = "_self";
-  a.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(currentICS());
-  a.download = fileName();
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.dispatchEvent(new MouseEvent("click", { view: window, button: 0, bubbles: true, cancelable: false }));
-  setTimeout(() => a.remove(), 1000);
+  const data = JSON.stringify(shortcutPayload(events));
+  location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent("Rooster bijwerken") + "&input=text&text=" + encodeURIComponent(data);
+  setTimeout(() => { if (!document.hidden) setStatus("Opent Opdrachten niet? Controleer of de Opdracht precies ‘Rooster bijwerken’ heet (zie Eenmalig instellen)."); }, 2500);
 });
+/* Kopieerknoppen in de uitleg */
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Gekopieerd"; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Geselecteerd"; }
+  setTimeout(() => { b.textContent = "Kopieer"; }, 2000);
+}));
 /* Deelmenu: AirDrop, Mail, Bewaar in Bestanden */
 $("share").addEventListener("click", async () => {
-  try { const f = icsFile(); await navigator.share({ files: [f] }); remember(); }
+  try { await navigator.share({ files: [icsFile()] }); }
   catch (e) { if (e && e.name !== "AbortError") setStatus("Delen lukte niet: " + e.message, true); }
 });
 /* Gewoon downloaden (computer, Android) */
 $("dl").addEventListener("click", () => {
-  remember();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([currentICS()], { type: "text/calendar;charset=utf-8" }));
   a.download = fileName();
